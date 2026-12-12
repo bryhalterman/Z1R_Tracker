@@ -13,7 +13,7 @@ import { Button } from '#components/ui/button';
 import { ConfirmLoss } from '../confirm/ConfirmLoss.js';
 import { SeedSheet } from '../seed-form/SeedSheet.js';
 import { HintSheet } from '../hint-log/HintSheet.js';
-import { MapsLayoutToggle } from './MapsLayoutToggle.js';
+import { DoorGapToggle, MapsLayoutToggle, RoomRightClickToggle } from './MapsLayoutToggle.js';
 
 export interface ToolbarProps {
   store: Store;
@@ -104,11 +104,13 @@ export function Toolbar({ store, footnote, mapsToggle = false }: ToolbarProps) {
           {status}
         </span>
       ) : null}
-      {mapsToggle ? (
-        <div className="ml-auto">
-          <MapsLayoutToggle />
-        </div>
-      ) : null}
+      {/* Per-browser choices: how the maps sit (where the page lays them out),
+          and how the dungeon sheet draws and answers a right click. */}
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        {mapsToggle ? <MapsLayoutToggle /> : null}
+        <DoorGapToggle />
+        <RoomRightClickToggle />
+      </div>
       {footnote ? <span className="ml-auto text-xs text-muted-foreground">{footnote}</span> : null}
 
       <ConfirmLoss

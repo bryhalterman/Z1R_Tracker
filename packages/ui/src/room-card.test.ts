@@ -6,29 +6,58 @@ import {
   bossTitle,
   collectedTitle,
   itemSlotTitle,
+  markPatch,
+  markState,
   nextPair,
   pairTitle,
   pairsShown,
-  visitPatch,
-  visitState,
+  stairsPatch,
+  stepPatch,
   wipePatch,
 } from './room-card/room-text.js';
 import { ladderState, roomFacts } from './room-grid/room-facts.js';
 
 const room = (patch: Partial<RoomNote> = {}): RoomNote => ({ ...emptyRoom(), ...patch });
 
-test('visit state: nothing pressed with no room, and visited wins over known', () => {
-  assert.equal(visitState('', undefined), null);
-  assert.equal(visitState('A1', undefined), 'clear');
-  assert.equal(visitState('A1', room({ known: true })), 'known');
-  assert.equal(visitState('A1', room({ known: true, visited: true })), 'visited');
+test('mark state: nothing pressed with no room, and cleared wins over known', () => {
+  assert.equal(markState('', undefined), null);
+  assert.equal(markState('A1', undefined), 'none');
+  assert.equal(markState('A1', room({ known: true })), 'known');
+  assert.equal(markState('A1', room({ known: true, cleared: true })), 'cleared');
 });
 
-test('visit patch: Clear and an emptied group both clear the two flags', () => {
-  assert.deepEqual(visitPatch('known'), { known: true });
-  assert.deepEqual(visitPatch('visited'), { visited: true });
-  assert.deepEqual(visitPatch('clear'), { known: false, visited: false });
-  assert.deepEqual(visitPatch(''), { known: false, visited: false });
+test('mark patch: Unmarked and an emptied group both clear the two flags', () => {
+  assert.deepEqual(markPatch('known'), { known: true });
+  assert.deepEqual(markPatch('cleared'), { cleared: true });
+  assert.deepEqual(markPatch('none'), { known: false, cleared: false });
+  assert.deepEqual(markPatch(''), { known: false, cleared: false });
+});
+
+test('a left click steps a room from unmarked to known to cleared, then stops', () => {
+  assert.deepEqual(stepPatch(undefined), { known: true });
+  assert.deepEqual(stepPatch(room()), { known: true });
+  assert.deepEqual(stepPatch(room({ known: true })), { cleared: true });
+  assert.equal(stepPatch(room({ cleared: true })), null);
+});
+
+test('setting stairs clears the room, and a transport staircase takes the next free pair', () => {
+  assert.deepEqual(stairsPatch('none', room({ stairs: 'item' }), {}), { stairs: 'none' });
+  assert.deepEqual(stairsPatch('item', undefined, {}), { stairs: 'item', cleared: true });
+  const rooms = {
+    A1: room({ stairs: 'transport', transport: 1 }),
+    A2: room({ stairs: 'transport', transport: 1 }),
+  };
+  assert.deepEqual(stairsPatch('transport', undefined, rooms), {
+    stairs: 'transport',
+    transport: 2,
+    cleared: true,
+  });
+  // A room that already holds a pair number keeps it.
+  assert.deepEqual(stairsPatch('transport', room({ transport: 3 }), rooms), {
+    stairs: 'transport',
+    transport: 3,
+    cleared: true,
+  });
 });
 
 test('each wipe is a fresh patch', () => {
@@ -72,7 +101,7 @@ test('ladder state reads the held Ladder only for a room that needs it', () => {
 test('room facts, in the order the tooltip lists them', () => {
   assert.deepEqual(roomFacts(undefined, true, 'blocked', undefined), ['entrance', 'needs the Ladder']);
   const note = room({
-    visited: true,
+    cleared: true,
     item: 'map',
     collected: true,
     boss: 'ganon',
@@ -82,7 +111,7 @@ test('room facts, in the order the tooltip lists them', () => {
   });
   assert.deepEqual(roomFacts(note, false, 'clear', undefined), [
     'needed the Ladder — held, passable now',
-    'visited',
+    'cleared',
     'holds Map, collected',
     'Ganon',
     'Transport stairs (TP)',
@@ -90,6 +119,6 @@ test('room facts, in the order the tooltip lists them', () => {
     'North Open (OP)',
   ]);
   assert.deepEqual(roomFacts(room({ known: true }), false, '', undefined), [
-    'known from the map, not visited',
+    'known from the map, not cleared',
   ]);
 });

@@ -252,16 +252,17 @@ function conformScreenNote(screen: string, value: unknown, mirrored: boolean): S
 }
 
 /**
- * Door ids this model has renamed, old id to current one.
+ * Door ids this model has retired, old id to current one.
  *
- * `bomb` became `bombed` when the state's meaning inverted: it used to mark a
- * bombable wall, a way through that wanted a bomb, and now marks one that was
- * bombed and stayed shut. The id is carried across rather than dropped, because
- * an edge somebody deliberately marked is worth keeping on the sheet, and a
- * state visible enough to argue with invites the correction a silent reset to
- * `unknown` never would.
+ * `bomb` marked a bombable wall, a way through, so it is open. `bombed`
+ * marked a wall that was bombed and stayed shut, so it is a wall. Carried
+ * across rather than dropped, because an edge somebody deliberately marked is
+ * worth keeping on the sheet.
  */
-const DOOR_STATE_RENAMES: ReadonlyMap<string, DoorState> = new Map([['bomb', 'bombed']]);
+const DOOR_STATE_RENAMES: ReadonlyMap<string, DoorState> = new Map([
+  ['bomb', 'open'],
+  ['bombed', 'wall'],
+]);
 
 /**
  * Each side checked against the table; anything else reads as `unknown`.
@@ -378,13 +379,23 @@ function conformFrom(from: unknown): RoomFrom {
   return isRoomFrom(from) ? from : from === 'heart' ? 'floor' : 'auto';
 }
 
+/**
+ * A room's mark: known, cleared, or neither. Strictly true, so a truthy string
+ * or 1 does not read as set. A room an older save marked visited is the same
+ * fact as cleared: walked and fought through. Known never sits alongside it:
+ * a save holding both keeps the stronger fact, that the room was cleared.
+ */
+function conformMark(note: { known?: unknown; cleared?: unknown; visited?: unknown }) {
+  const cleared = note.cleared === true || note.visited === true;
+  return { known: note.known === true && !cleared, cleared };
+}
+
 /** One room, checked field by field. Null when nothing worth keeping is left. */
 function conformRoom(raw: unknown, level: number): RoomNote | null {
   if (!isRecord(raw)) return null;
-  const note = raw as Partial<RoomNote>;
+  const note = raw as Partial<RoomNote> & { visited?: unknown };
 
-  // Strictly true, so a truthy string or 1 does not read as visited.
-  const visited = note.visited === true;
+  const { known, cleared } = conformMark(note);
   // Checked by the same per-field validators the reducer refuses with; here
   // a failure falls back to the empty value instead.
   const item = isRoomItem(note.item) ? note.item : '';
@@ -401,11 +412,7 @@ function conformRoom(raw: unknown, level: number): RoomNote | null {
   const from = conformFrom(note.from);
 
   const conformed: RoomNote = {
-    visited,
-    // Absent before it existed, which is nothing premarked. Strictly true,
-    // the same as visited, and never alongside it: a save holding both
-    // keeps the stronger fact, that the room was walked.
-    known: note.known === true && !visited,
+    known,
     item,
     boss,
     stairs,
@@ -420,9 +427,9 @@ function conformRoom(raw: unknown, level: number): RoomNote | null {
     // when chutes were marked by direction keeps them as the two chute
     // layouts; an id no longer known reads as unrecorded.
     layout: isRoomLayout(note.layout) ? note.layout : layoutFromChute((raw as { chute?: unknown }).chute),
-    // Both absent before they existed: nothing tried, nothing cleared.
+    // Absent before it existed: nothing tried.
     pushBlock: isRoomPushBlock(note.pushBlock) ? note.pushBlock : '',
-    cleared: note.cleared === true,
+    cleared,
   };
   // Absence is the empty state, so a room that conformed down to nothing
   // must not be written back out as sixty-four unknown doors.

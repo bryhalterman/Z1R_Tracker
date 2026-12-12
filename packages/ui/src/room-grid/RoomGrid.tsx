@@ -7,8 +7,13 @@
  * heading and one fact per line, which also opens on keyboard focus. The same
  * facts, joined into one line, stay the cell's accessible name.
  *
+ * Between the rooms, and around them, sit the doorways: one gap per shared
+ * side, drawn as a mark of one size whose fill says what the doorway is. See
+ * `gaps.ts` for the layout.
+ *
  * The panel (`rooms.ts`) keeps the view state — which level, which room is
- * selected — and what a click does; this only draws.
+ * selected, which menu is open — and what a click, a drag or a right click
+ * does; this only draws.
  */
 
 import { memo } from 'react';
@@ -17,8 +22,9 @@ import {
   ROOM_ITEMS_BY_ID,
   ROOM_LAYOUTS_BY_ID,
   ROOM_ROWS,
-  ROOM_SIDES,
   roomId,
+  type Action,
+  type DoorState,
   type RoomNote,
   type SpriteResolver,
   type TrackerState,
@@ -29,7 +35,9 @@ import { LayoutArt } from '../room-card/LayoutArt.js';
 import { CellTip } from './CellTip.js';
 import { dropTarget } from '../shared/drop-target.js';
 import { factLine } from '../shared/fact-line.js';
-import { SIDE_CLASS, ladderState, roomFacts } from './room-facts.js';
+import { SIDE_NAME, doorLabel, ladderState, roomFacts } from './room-facts.js';
+import { GAPS, gapDoor, roomTrack, type Gap } from './gaps.js';
+import { RoomMenus, type RoomMenu } from './RoomMenus.js';
 
 /** Rendered edge length of the item sprite riding above it. */
 const MARK_ART_SIZE = 15;
@@ -63,26 +71,43 @@ export interface RoomGridProps {
   readonly level: number;
   readonly selected: string;
   readonly resolver: SpriteResolver;
-  /** A click on a room: the panel decides whether that selects, cycles or drops. */
+  /** A click on a room: the panel decides whether that steps it on or drops. */
   readonly onTouch: (room: string) => void;
   /** Whether what is being dragged from the palette can land in a room. */
   readonly canDrop: () => boolean;
+  /** The right-click menu showing, if any. */
+  readonly menu: RoomMenu | null;
+  readonly onMenuClose: () => void;
+  /** A pick in a menu, already addressed to its room. */
+  readonly commit: (action: Action) => void;
 }
 
-const ROOM_IDS: readonly string[] = Array.from({ length: ROOM_ROWS * ROOM_COLUMNS }, (_, index) =>
-  roomId((index % ROOM_COLUMNS) + 1, Math.floor(index / ROOM_COLUMNS) + 1),
+/** Each room with its grid tracks: rooms sit on the even tracks, gaps between. */
+const ROOM_CELLS: readonly { id: string; row: number; column: number }[] = Array.from(
+  { length: ROOM_ROWS * ROOM_COLUMNS },
+  (_, index) => {
+    const col = (index % ROOM_COLUMNS) + 1;
+    const row = Math.floor(index / ROOM_COLUMNS) + 1;
+    return { id: roomId(col, row), row: roomTrack(row), column: roomTrack(col) };
+  },
 );
 
-export function RoomGrid({ state, level, selected, resolver, onTouch, canDrop }: RoomGridProps) {
+export function RoomGrid(props: RoomGridProps) {
+  const { state, level, selected, resolver, onTouch, canDrop } = props;
   const rooms = state.rooms[String(level)] ?? {};
   const entrance = state.levelStarts[String(level)];
   const ladderHeld = (state.items['ladder'] ?? 0) >= 1;
   return (
     <TooltipProvider delay={300}>
-      {ROOM_IDS.map((id) => (
+      {GAPS.map((gap) => (
+        <GapCell key={gap.key} gap={gap} door={gapDoor(rooms, gap.room, gap.side)} />
+      ))}
+      {ROOM_CELLS.map(({ id, row, column }) => (
         <RoomCell
           key={id}
           id={id}
+          row={row}
+          column={column}
           level={level}
           note={rooms[id]}
           isEntrance={entrance === id}
@@ -93,12 +118,47 @@ export function RoomGrid({ state, level, selected, resolver, onTouch, canDrop }:
           canDrop={canDrop}
         />
       ))}
+      <RoomMenus
+        menu={props.menu}
+        level={level}
+        rooms={rooms}
+        resolver={resolver}
+        onClose={props.onMenuClose}
+        commit={props.commit}
+      />
     </TooltipProvider>
   );
 }
 
+/**
+ * One doorway. Out of the tab order: 144 of them would bury the rooms, and
+ * the room card's compass sets the same doors from the keyboard. Its title
+ * names the room side and the state, so it reads without colour.
+ */
+const GapCell = memo(function GapCell({ gap, door }: { gap: Gap; door: DoorState }) {
+  const title = `${gap.room} ${SIDE_NAME[gap.side]}: ${doorLabel(door)}`;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className="z1r-gap"
+      data-axis={gap.axis}
+      data-door={door}
+      data-gap-room={gap.room}
+      data-gap-side={gap.side}
+      title={title}
+      aria-label={title}
+      style={{ gridRow: gap.row, gridColumn: gap.column }}
+    >
+      <span className="z1r-gap-mark" />
+    </button>
+  );
+});
+
 interface RoomCellProps {
   readonly id: string;
+  readonly row: number;
+  readonly column: number;
   readonly level: number;
   readonly note: RoomNote | undefined;
   readonly isEntrance: boolean;
@@ -116,6 +176,8 @@ interface RoomCellProps {
  */
 const RoomCell = memo(function RoomCell({
   id,
+  row,
+  column,
   level,
   note,
   isEntrance,
@@ -137,17 +199,17 @@ const RoomCell = memo(function RoomCell({
         type="button"
         className="z1r-room"
         data-room={id}
-        data-visited={String(!!note?.visited)}
+        data-cleared={String(!!note?.cleared)}
         data-known={String(!!note?.known)}
         data-start={String(isEntrance)}
         data-ladder={ladder}
         data-collected={String(collected)}
         aria-current={isSelected ? 'true' : 'false'}
         aria-label={label}
+        style={{ gridRow: row, gridColumn: column }}
         onClick={() => onTouch(id)}
         {...dropTarget(canDrop, () => onTouch(id))}
       >
-        <RoomDoors note={note} />
         <RoomMarks note={note} resolver={resolver} />
         {/* A collected item's corner check: a shape, so it does not rest on colour. */}
         <span className="z1r-room-got" aria-hidden="true" hidden={!collected}>
@@ -173,23 +235,6 @@ const RoomCell = memo(function RoomCell({
     </Tooltip>
   );
 });
-
-/*
- * The doorways, drawn and nothing more. The compass on the room card is the
- * one way to set a door, so these take no clicks and are hidden from
- * assistive tech: the cell's own label names every known side.
- */
-function RoomDoors({ note }: { note: RoomNote | undefined }) {
-  return ROOM_SIDES.map((side) => (
-    <span
-      key={side}
-      className={`z1r-room-door ${SIDE_CLASS[side]}`}
-      data-side={SIDE_CLASS[side]}
-      data-door={note?.doors[side] ?? 'unknown'}
-      aria-hidden="true"
-    />
-  ));
-}
 
 /** The middle of the cell: the staircase, the transport pair and the item. */
 function RoomMarks({ note, resolver }: { note: RoomNote | undefined; resolver: SpriteResolver }) {

@@ -51,9 +51,9 @@ export function doorLabel(state: DoorState): string {
   return def ? `${def.name} (${def.tag})` : state;
 }
 
-function visitFact(note: RoomNote): string {
-  if (note.visited) return 'visited';
-  return note.known ? 'known from the map, not visited' : 'not visited';
+function markFact(note: RoomNote): string {
+  if (note.cleared) return 'cleared';
+  return note.known ? 'known from the map, not cleared' : 'not cleared';
 }
 
 function itemFacts(note: RoomNote): string[] {
@@ -104,7 +104,7 @@ export function roomFacts(
   if (layoutDef) facts.push(`${layoutDef.name} layout`);
   if (note) {
     facts.push(
-      visitFact(note),
+      markFact(note),
       ...itemFacts(note),
       ...bossFacts(note),
       ...stairFacts(note),

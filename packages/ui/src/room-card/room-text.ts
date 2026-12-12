@@ -10,6 +10,7 @@ import {
   type RoomNote,
   type RoomNotePatch,
   type RoomStairDef,
+  type RoomStairKind,
 } from '@z1r/core';
 
 /** How many pair numbers the row shows when no more are in use. */
@@ -33,23 +34,48 @@ export function pairsShown(rooms: Record<string, RoomNote>): number {
   return Math.min(ROOM_TRANSPORT_MAX, Math.max(PAIRS_SHOWN, highestPair + 1));
 }
 
-export type VisitState = 'clear' | 'known' | 'visited';
+export type MarkState = 'none' | 'known' | 'cleared';
 
 /**
- * One three-way state: never on the map, seen on the map, or walked. `null`
+ * One three-way state: never on the map, seen on the map, or cleared. `null`
  * with no room selected, so no answer is pressed.
  */
-export function visitState(selected: string, note: RoomNote | undefined): VisitState | null {
+export function markState(selected: string, note: RoomNote | undefined): MarkState | null {
   if (!selected) return null;
-  if (note?.visited) return 'visited';
-  return note?.known ? 'known' : 'clear';
+  if (note?.cleared) return 'cleared';
+  return note?.known ? 'known' : 'none';
 }
 
-/** The patch a visit-state answer makes; Clear, or the pressed one clicked again, empties both. */
-export function visitPatch(value: VisitState | ''): RoomNotePatch {
+/** The patch a mark answer makes; Unmarked, or the pressed one clicked again, empties both. */
+export function markPatch(value: MarkState | ''): RoomNotePatch {
   if (value === 'known') return { known: true };
-  if (value === 'visited') return { visited: true };
-  return { known: false, visited: false };
+  if (value === 'cleared') return { cleared: true };
+  return { known: false, cleared: false };
+}
+
+/**
+ * The sheet's left click: an unmarked room becomes known, a known room
+ * cleared. Null on a cleared room, which a left click leaves alone.
+ */
+export function stepPatch(note: RoomNote | undefined): RoomNotePatch | null {
+  if (note?.cleared) return null;
+  return note?.known ? { cleared: true } : { known: true };
+}
+
+/**
+ * The patch that sets a room's staircase. Stairs say you were there, so
+ * setting one clears the room; `none` leaves the mark alone, since taking a
+ * staircase off is not a statement about the room. A transport staircase is
+ * half of a pair, so it is given a number on the spot.
+ */
+export function stairsPatch(
+  kind: RoomStairKind,
+  note: RoomNote | undefined,
+  rooms: Record<string, RoomNote>,
+): RoomNotePatch {
+  if (kind === 'none') return { stairs: kind };
+  if (kind === 'item') return { stairs: kind, cleared: true };
+  return { stairs: 'transport', transport: note?.transport || nextPair(rooms), cleared: true };
 }
 
 /**
@@ -59,7 +85,6 @@ export function visitPatch(value: VisitState | ''): RoomNotePatch {
  */
 export function wipePatch(): RoomNotePatch {
   return {
-    visited: false,
     known: false,
     item: '',
     boss: '',

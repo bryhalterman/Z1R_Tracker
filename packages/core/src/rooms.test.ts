@@ -19,6 +19,7 @@ import {
   ROOM_TRANSPORT_MAX,
   type DoorState,
   type RoomPushBlock,
+  type RoomSide,
 } from './rooms.js';
 import {
   ROOM_LAYOUTS,
@@ -219,21 +220,21 @@ test('a room off the grid, or a level with no grid, is refused', () => {
     [10, 'A1'],
     [1.5, 'A1'],
   ] as const) {
-    const state = reduce(base, { type: 'setRoomNote', level, room: id, patch: { visited: true } });
+    const state = reduce(base, { type: 'setRoomNote', level, room: id, patch: { cleared: true } });
     assert.equal(state, base, `level ${level} room ${id}`);
   }
 });
 
 test('a room goes bare again when its last fact is removed', () => {
   let state = createInitialState();
-  state = reduce(state, { type: 'setRoomNote', level: 7, room: 'G7', patch: { visited: true } });
+  state = reduce(state, { type: 'setRoomNote', level: 7, room: 'G7', patch: { cleared: true } });
   state = reduce(state, { type: 'setRoomItem', level: 7, room: 'G7', item: 'bow' });
-  assert.equal(room(state, 7, 'G7')?.visited, true);
+  assert.equal(room(state, 7, 'G7')?.cleared, true);
 
   state = reduce(state, { type: 'setRoomItem', level: 7, room: 'G7', item: '' });
-  // Still visited, so the room stays.
+  // Still cleared, so the room stays.
   assert.ok(room(state, 7, 'G7'));
-  state = reduce(state, { type: 'setRoomNote', level: 7, room: 'G7', patch: { visited: false } });
+  state = reduce(state, { type: 'setRoomNote', level: 7, room: 'G7', patch: { cleared: false } });
   // Nothing left to record, so neither the room nor the level is kept.
   assert.equal('7' in state.rooms, false);
   assert.equal(roomIsBare(emptyRoom()), true);
@@ -241,7 +242,7 @@ test('a room goes bare again when its last fact is removed', () => {
 
 test('clearing one level leaves the other levels alone', () => {
   let state = createInitialState();
-  state = reduce(state, { type: 'setRoomNote', level: 1, room: 'A1', patch: { visited: true } });
+  state = reduce(state, { type: 'setRoomNote', level: 1, room: 'A1', patch: { cleared: true } });
   state = reduce(state, { type: 'setRoomBoss', level: 2, room: 'B2', boss: 'dodongo' });
   state = reduce(state, { type: 'clearRooms', level: 1 });
   assert.equal('1' in state.rooms, false);
@@ -300,7 +301,7 @@ test('a room note patch writes several facts at once and validates each', () => 
     type: 'setRoomNote',
     level: 9,
     room: 'D5',
-    patch: { visited: true, boss: 'ganon', doors: { south: 'shutter' } },
+    patch: { cleared: true, boss: 'ganon', doors: { south: 'shutter' } },
   });
   assert.equal(room(state, 9, 'D5')?.boss, 'ganon');
   assert.equal(room(state, 9, 'D5')?.doors.south, 'shutter');
@@ -311,9 +312,9 @@ test('a room note patch writes several facts at once and validates each', () => 
     type: 'setRoomNote',
     level: 9,
     room: 'D5',
-    patch: { visited: false, item: 'nothing' },
+    patch: { cleared: false, item: 'nothing' },
   });
-  assert.equal(room(state, 9, 'D5')?.visited, true);
+  assert.equal(room(state, 9, 'D5')?.cleared, true);
 
   // A patch cannot reach a state a sequence of clicks could not: a number
   // without transport stairs is dropped with the kind that carries it.
@@ -380,14 +381,13 @@ test('a well-formed room map survives a load unchanged', () => {
     rooms: {
       '2': {
         C3: {
-          visited: true,
           known: false,
           item: 'bow',
           boss: 'dodongo',
           stairs: 'transport',
           transport: 1,
           transportSeq: 1,
-          doors: { north: 'open', east: 'bombed', south: 'locked', west: 'unknown' },
+          doors: { north: 'open', east: 'shutter', south: 'locked', west: 'unknown' },
           collected: true,
           from: 'stair',
           ladder: true,
@@ -403,27 +403,73 @@ test('a well-formed room map survives a load unchanged', () => {
   assert.deepEqual(state.rooms, saved.rooms);
 });
 
-test('a save holding the pre-rename `bomb` door loads as `bombed`', () => {
-  // `bomb` meant a bombable wall before the state inverted into "bombed and it
-  // stayed shut". The id is renamed on load rather than failing the table check
-  // and resetting the edge to unknown, which would throw away the fact that
-  // somebody stood there and marked it.
+test('a save holding a retired door id loads it as the state it meant', () => {
+  // `bomb` was a bombable wall, a way through, so it is open. `bombed` was a
+  // wall that stayed shut after a bomb, so it is a wall. Translated on load
+  // rather than failing the table check and resetting the edge to unknown,
+  // which would throw away the fact that somebody stood there and marked it.
   const state = migrate({
     ...preRoomsSave(),
     version: 11,
-    rooms: { '4': { B6: { visited: true, doors: { north: 'bomb', east: 'wall' } } } },
+    rooms: { '4': { B6: { visited: true, doors: { north: 'bomb', west: 'bombed', east: 'locked' } } } },
   });
   assert.ok(state);
   const note = state.rooms['4']?.B6;
   assert.ok(note);
-  assert.equal(note.doors.north, 'bombed');
-  // The sides around it are untouched by the translation.
-  assert.equal(note.doors.east, 'wall');
+  assert.equal(note.doors.north, 'open');
+  assert.equal(note.doors.west, 'wall');
+  // The sides around them are untouched by the translation.
+  assert.equal(note.doors.east, 'locked');
   assert.equal(note.doors.south, 'unknown');
-  // And the old id is no longer a state in its own right, so nothing can set it
-  // again and an export carries only the current name.
+  // And neither old id is a state in its own right, so nothing can set it
+  // again and an export carries only the current names.
   assert.equal(DOOR_STATES_BY_ID.has('bomb'), false);
-  assert.ok(DOOR_STATES_BY_ID.has('bombed'));
+  assert.equal(DOOR_STATES_BY_ID.has('bombed'), false);
+});
+
+test('a room an older save marked visited loads as cleared', () => {
+  const state = migrate({
+    ...preRoomsSave(),
+    version: 13,
+    rooms: {
+      '4': { B6: { visited: true }, B7: { visited: true, known: true }, B8: { visited: 'yes', known: true } },
+    },
+  });
+  assert.ok(state);
+  const mark = (id: string) => {
+    const note = room(state, 4, id);
+    return note && [note.cleared, note.known];
+  };
+  assert.deepEqual(mark('B6'), [true, false]);
+  // Visited was always the stronger of the pair, and cleared keeps it so.
+  assert.deepEqual(mark('B7'), [true, false]);
+  // Strictly true, as before: a truthy string is not a visit.
+  assert.deepEqual(mark('B8'), [false, true]);
+  // Nothing writes the old field back out.
+  assert.equal(Object.hasOwn(room(state, 4, 'B6') ?? {}, 'visited'), false);
+});
+
+test('a doorway is recorded on both rooms it joins', () => {
+  let state = createInitialState();
+  const door = (id: string, side: RoomSide) => room(state, 3, id)?.doors[side];
+  state = reduce(state, { type: 'setRoomDoor', level: 3, room: 'C4', side: 'east', state: 'shutter' });
+  assert.equal(door('C4', 'east'), 'shutter');
+  assert.equal(door('C5', 'west'), 'shutter');
+  state = reduce(state, { type: 'setRoomDoor', level: 3, room: 'C5', side: 'north', state: 'locked' });
+  assert.equal(door('B5', 'south'), 'locked');
+  // Back to unknown on both sides leaves nothing to keep in the room across.
+  state = reduce(state, { type: 'setRoomDoor', level: 3, room: 'B5', side: 'south', state: 'unknown' });
+  assert.equal(room(state, 3, 'B5'), undefined);
+  assert.equal(door('C5', 'north'), 'unknown');
+  // At the edge of the grid there is no room across, and nothing is written there.
+  state = reduce(state, { type: 'setRoomDoor', level: 3, room: 'H1', side: 'south', state: 'open' });
+  assert.equal(door('H1', 'south'), 'open');
+  assert.deepEqual(Object.keys(state.rooms['3'] ?? {}).sort(), ['C4', 'C5', 'H1']);
+  // A side already holding the state is not an edit.
+  assert.equal(
+    reduce(state, { type: 'setRoomDoor', level: 3, room: 'C5', side: 'west', state: 'shutter' }),
+    state,
+  );
 });
 
 test('corrupt room containers and keys are coerced away rather than crashing', () => {
@@ -469,8 +515,8 @@ test('unknown door states, stairs, bosses and items are dropped on load', () => 
   assert.ok(state);
   const a1 = state.rooms['1']?.A1;
   assert.ok(a1);
-  // A truthy string is not a boolean, so it does not read as visited.
-  assert.equal(a1.visited, false);
+  // A truthy string is not a boolean, so it does not read as cleared.
+  assert.equal(a1.cleared, false);
   assert.equal(a1.item, '');
   assert.equal(a1.boss, '');
   assert.equal(a1.stairs, 'none');
@@ -480,7 +526,7 @@ test('unknown door states, stairs, bosses and items are dropped on load', () => 
   assert.equal(a1.doors.east, 'open');
   assert.deepEqual(Object.keys(a1.doors).sort(), ['east', 'north', 'south', 'west']);
   assert.equal(state.rooms['1']?.A2?.boss, '');
-  assert.equal(state.rooms['1']?.A2?.visited, true);
+  assert.equal(state.rooms['1']?.A2?.cleared, true);
 });
 
 test('a room that conforms down to nothing is not kept', () => {
@@ -688,11 +734,11 @@ test('push block and cleared survive a save, and default in older or damaged one
   assert.equal(loaded?.rooms['3']?.D4?.pushBlock, 'maybe');
   assert.equal(loaded?.rooms['3']?.D4?.cleared, true);
   const older = JSON.parse(JSON.stringify(state));
-  older.rooms['3'].D4 = { visited: true };
+  older.rooms['3'].D4 = { known: true };
   assert.equal(migrate(older)?.rooms['3']?.D4?.pushBlock, '');
   assert.equal(migrate(older)?.rooms['3']?.D4?.cleared, false);
   const damaged = JSON.parse(JSON.stringify(state));
-  damaged.rooms['3'].D4 = { visited: true, pushBlock: 'shoved', cleared: 'yes' };
+  damaged.rooms['3'].D4 = { known: true, pushBlock: 'shoved', cleared: 'yes' };
   assert.equal(migrate(damaged)?.rooms['3']?.D4?.pushBlock, '');
   assert.equal(migrate(damaged)?.rooms['3']?.D4?.cleared, false);
 });
@@ -745,13 +791,13 @@ test('stairs come from the layout itself or from a push block, so some rooms nev
 
 /* ------------------------------------------------------------------ known */
 
-test('a room can be premarked as known without being visited', () => {
+test('a room can be premarked as known without being cleared', () => {
   assert.equal(emptyRoom().known, false);
   let state = createInitialState();
   state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { known: true } });
   const room = state.rooms['2']?.C3;
   assert.equal(room?.known, true);
-  assert.equal(room?.visited, false);
+  assert.equal(room?.cleared, false);
   assert.ok(room && !roomIsBare(room));
   const refused = reduce(state, {
     type: 'setRoomNote',
@@ -777,34 +823,34 @@ test('known survives a save, and defaults to false in older or damaged ones', ()
   assert.equal(migrate(damaged)?.rooms['2']?.C3?.known, false);
 });
 
-test('known and visited are one three-way state, never both', () => {
+test('known and cleared are one three-way state, never both', () => {
   let state = createInitialState();
   const room = () => state.rooms['2']?.C3;
   state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { known: true } });
-  assert.deepEqual([room()?.known, room()?.visited], [true, false]);
-  // Walking it — any gesture that records the room as visited — takes the premark off.
-  state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { visited: true } });
-  assert.deepEqual([room()?.known, room()?.visited], [false, true]);
+  assert.deepEqual([room()?.known, room()?.cleared], [true, false]);
+  // Clearing it — any gesture that records the room as walked — takes the premark off.
+  state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { cleared: true } });
+  assert.deepEqual([room()?.known, room()?.cleared], [false, true]);
   // And premarking a walked room takes the visit off.
   state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { known: true } });
-  assert.deepEqual([room()?.known, room()?.visited], [true, false]);
-  state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { visited: true } });
-  assert.deepEqual([room()?.known, room()?.visited], [false, true]);
+  assert.deepEqual([room()?.known, room()?.cleared], [true, false]);
+  state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { cleared: true } });
+  assert.deepEqual([room()?.known, room()?.cleared], [false, true]);
   // A patch claiming both is refused whole.
   const refused = reduce(state, {
     type: 'setRoomNote',
     level: 2,
     room: 'C3',
-    patch: { known: true, visited: true },
+    patch: { known: true, cleared: true },
   });
   assert.equal(refused, state);
 });
 
-test('a save holding both known and visited loads as visited', () => {
+test('a save holding both known and cleared loads as cleared', () => {
   let state = createInitialState();
-  state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { visited: true } });
+  state = reduce(state, { type: 'setRoomNote', level: 2, room: 'C3', patch: { cleared: true } });
   const both = JSON.parse(JSON.stringify(state));
   both.rooms['2'].C3.known = true;
   const loaded = migrate(both)?.rooms['2']?.C3;
-  assert.deepEqual([loaded?.known, loaded?.visited], [false, true]);
+  assert.deepEqual([loaded?.known, loaded?.cleared], [false, true]);
 });

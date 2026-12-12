@@ -32,6 +32,8 @@ import {
   isRoomStairKind,
   isRoomTransport,
   roomIsBare,
+  roomNeighbor,
+  OPPOSITE_SIDE,
   ROOM_TRANSPORT_PAIR_SIZE,
   type DoorState,
   type RoomFrom,
@@ -848,6 +850,19 @@ function roomsWith(
  * already holds — and the state comes back untouched, so a no-op never bumps
  * `rev`.
  */
+/** Set one side of one room in a level's rooms, in place. False when it already held that. */
+function setDoorSide(
+  levelRooms: Record<string, RoomNote>,
+  room: string,
+  side: RoomSide,
+  door: DoorState,
+): boolean {
+  const current = levelRooms[room] ?? emptyRoom();
+  if (current.doors[side] === door) return false;
+  levelRooms[room] = { ...current, doors: { ...current.doors, [side]: door } };
+  return true;
+}
+
 function editRoom(
   state: TrackerState,
   bump: Bump,
@@ -879,7 +894,6 @@ type RoomPatchCheck<K extends keyof RoomNotePatch> = (
  * or `null`, deliberately — before this compiles. Checked in this order.
  */
 const ROOM_PATCH_CHECKS: { readonly [K in keyof RoomNotePatch]-?: RoomPatchCheck<K> | null } = {
-  visited: isBoolean,
   known: isBoolean,
   item: isRoomItem,
   boss: isRoomBoss,
@@ -902,9 +916,9 @@ const ROOM_PATCH_FIELDS = Object.keys(ROOM_PATCH_CHECKS) as (keyof RoomNotePatch
 
 /** Whether every field a patch carries passes its check. An absent field is not checked. */
 function roomPatchIsValid(patch: RoomNotePatch, level: number): boolean {
-  // Known and visited are one three-way state — clear, known, visited — so
-  // a patch claiming both is a gesture that cannot happen.
-  if (patch.known === true && patch.visited === true) return false;
+  // Known and cleared are one three-way state — unmarked, known, cleared —
+  // so a patch claiming both is a gesture that cannot happen.
+  if (patch.known === true && patch.cleared === true) return false;
   return ROOM_PATCH_FIELDS.every((field) => {
     const value = patch[field];
     const check = ROOM_PATCH_CHECKS[field] as ((value: unknown, level: number) => boolean) | null;
@@ -923,11 +937,11 @@ function mergeRoomPatch(current: RoomNote, patch: RoomNotePatch, collected: bool
     transportSeq: current.transportSeq,
     collected,
   };
-  // Setting one side of the known / visited pair clears the other. Every
+  // Setting one side of the known / cleared pair clears the other. Every
   // gesture that records a room as walked — a sheet click, a boss, a
-  // staircase — arrives here as `visited: true`, and takes the premark off.
-  if (patch.visited === true) merged.known = false;
-  if (patch.known === true) merged.visited = false;
+  // staircase — arrives here as `cleared: true`, and takes the premark off.
+  if (patch.cleared === true) merged.known = false;
+  if (patch.known === true) merged.cleared = false;
   // Same two rules the single-field actions enforce, so a patch cannot
   // reach a state a sequence of clicks could not.
   if (merged.stairs !== 'transport') {
@@ -964,14 +978,20 @@ const ROOM_HANDLERS: Pick<
   },
 
   setRoomDoor(state, action, bump) {
-    return editRoom(state, bump, action.level, action.room, (current) => {
-      // Checked against the tables rather than trusted from the type: this same
-      // action arrives from a BroadcastChannel and from a save file, where
-      // nothing has been through the compiler.
-      if (!isRoomSide(action.side) || !isDoorState(action.state)) return null;
-      if (current.doors[action.side] === action.state) return null;
-      return { ...current, doors: { ...current.doors, [action.side]: action.state } };
-    });
+    const target = roomTarget(state, action.level, action.room);
+    if (!target) return state;
+    // Checked against the tables rather than trusted from the type: this same
+    // action arrives from a BroadcastChannel and from a save file, where
+    // nothing has been through the compiler.
+    if (!isRoomSide(action.side) || !isDoorState(action.state)) return state;
+    // One doorway, two rooms: what it turned out to be is true from both
+    // sides, so the room across it gets the same answer on its facing side.
+    const levelRooms = { ...state.rooms[target.level] };
+    const here = setDoorSide(levelRooms, action.room, action.side, action.state);
+    const across = roomNeighbor(action.room, action.side);
+    const there = across !== '' && setDoorSide(levelRooms, across, OPPOSITE_SIDE[action.side], action.state);
+    if (!here && !there) return state;
+    return bump({ rooms: writeRooms(state.rooms, target.level, levelRooms) });
   },
 
   setRoomItem(state, action, bump) {

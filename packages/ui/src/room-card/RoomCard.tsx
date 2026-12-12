@@ -8,7 +8,6 @@
  */
 
 import { useState } from 'react';
-import { CheckIcon } from 'lucide-react';
 import {
   DOOR_STATES_BY_ID,
   DUNGEON_BOSSES,
@@ -50,21 +49,19 @@ import { CheckToggle as CardCheckToggle, Row, Segmented } from '../shared/CardCo
 import { onRightClick } from '../shared/input-handlers.js';
 import { SearchPicker, type PickerGroup } from '../shared/SearchPicker.js';
 import { SIDE_CLASS, SIDE_NAME, doorLabel } from '../room-grid/room-facts.js';
+import { DoorMenu } from '../room-grid/DoorMenu.js';
 import {
   bossTitle,
   collectedTitle,
   itemSlotTitle,
-  nextPair,
+  markPatch,
+  markState,
   pairTitle,
   pairsShown,
   stairTitle,
-  visitPatch,
-  visitState,
+  stairsPatch,
   wipePatch,
 } from './room-text.js';
-
-/** Most-met first, so the keys under the left hand are the common ones. */
-export const DOOR_ORDER: readonly DoorState[] = ['open', 'locked', 'shutter', 'wall', 'bombed', 'unknown'];
 
 export interface RoomCardProps {
   state: TrackerState;
@@ -170,7 +167,7 @@ export function RoomCard(props: RoomCardProps) {
             <LayoutPicker
               value={note?.layout ?? ''}
               disabled={off}
-              onPick={(id) => patch(id ? { layout: id, visited: true } : { layout: '' })}
+              onPick={(id) => patch(id ? { layout: id, cleared: true } : { layout: '' })}
             />
           </Row>
 
@@ -197,22 +194,22 @@ function RoomHeader({ room, isEntrance }: { room: RoomContext; isEntrance: boole
         {selected ? `L${level} · ${selected}` : 'Click a room'}
       </span>
       {/* One three-way state: never on the map, seen on the map (the level's
-          Map item, or a guide), or walked. Core keeps the two from ever
+          Map item, or a guide), or cleared. Core keeps the two from ever
           both being set. */}
       <Segmented
-        label="Whether this room is known from the map or has been visited"
-        value={visitState(selected, note)}
+        label="Whether this room is known from the map or has been cleared"
+        value={markState(selected, note)}
         disabled={off}
         options={[
-          { value: 'clear', text: 'Clear', title: 'Neither seen on the map nor walked' },
+          { value: 'none', text: 'Unmarked', title: 'Neither seen on the map nor cleared' },
           {
             value: 'known',
             text: 'Known',
-            title: "Seen on the level's map — the in-game Map or a guide — but not walked yet",
+            title: "Seen on the level's map — the in-game Map or a guide — but not cleared yet",
           },
-          { value: 'visited', text: 'Visited', title: 'Walked into this room' },
+          { value: 'cleared', text: 'Cleared', title: 'Walked into and fought through' },
         ]}
-        onChange={(value) => patch(visitPatch(value))}
+        onChange={(value) => patch(markPatch(value))}
       />
       <CheckToggle
         label="Entrance"
@@ -372,7 +369,7 @@ function BossRow({ room, resolver }: { room: RoomContext; resolver: SpriteResolv
     // second control to undo with.
     if (boss === '' || note?.boss === boss) {
       commit({ type: 'setRoomBoss', level, room: selected, boss: '' });
-    } else patch({ boss, visited: true });
+    } else patch({ boss, cleared: true });
   };
   return (
     <Row label="Boss">
@@ -418,15 +415,7 @@ function StairsRow({
 
   const setStairs = (kind: RoomStairKind | '') => {
     if (!selected || kind === '') return;
-    if (kind !== 'transport') {
-      // `none` leaves the visited mark alone — clearing a staircase is not a
-      // statement about having been in the room.
-      patch(kind === 'none' ? { stairs: kind } : { stairs: kind, visited: true });
-      return;
-    }
-    // A transport staircase is half of a pair, so it is given a number on the
-    // spot rather than left unpaired and silent.
-    patch({ stairs: 'transport', transport: note?.transport || nextPair(rooms), visited: true });
+    patch(stairsPatch(kind, note, rooms));
   };
 
   return (
@@ -510,13 +499,6 @@ function FlagsRow({ room }: { room: RoomContext }) {
   return (
     <Row label="Room">
       <CheckToggle
-        label="Cleared"
-        pressed={!!note?.cleared}
-        disabled={off}
-        title="Every enemy in this room killed"
-        onPressedChange={(pressed) => patch({ cleared: pressed })}
-      />
-      <CheckToggle
         label="Needs Ladder"
         pressed={!!note?.ladder}
         disabled={off}
@@ -528,9 +510,9 @@ function FlagsRow({ room }: { room: RoomContext }) {
 }
 
 /**
- * One wall of the room: shows its door, and opens a menu of the six door
+ * One wall of the room: shows its door, and opens a menu of the five door
  * states on a click. The current state carries a check, so the menu does not
- * lean on colour; keys 1-6 pick while it is open. Right-click clears the wall
+ * lean on colour; keys 1-5 pick while it is open. Right-click clears the wall
  * without opening anything.
  */
 function DoorWall({
@@ -574,48 +556,8 @@ function DoorWall({
           {current === 'unknown' ? '?' : (DOOR_STATES_BY_ID.get(current)?.tag ?? '')}
         </span>
       </PopoverTrigger>
-      <PopoverContent
-        align="center"
-        className="z1r-ui w-44 p-1"
-        onKeyDown={(event) => {
-          const door = DOOR_ORDER[Number(event.key) - 1];
-          if (door && /^[1-6]$/.test(event.key)) {
-            event.preventDefault();
-            pick(door);
-          }
-        }}
-      >
-        <div role="menu" aria-label={`${SIDE_NAME[side]} door`} className="grid">
-          {DOOR_ORDER.map((door, index) => {
-            const def = DOOR_STATES_BY_ID.get(door);
-            const word = door === 'unknown' ? 'Clear' : (def?.name.split(',')[0] ?? door);
-            const checked = door === current;
-            return (
-              <button
-                key={door}
-                type="button"
-                role="menuitemradio"
-                aria-checked={checked}
-                title={def?.name ?? 'Not looked at yet'}
-                className={cn(
-                  'flex h-7 items-center gap-2 rounded-md px-2 text-left text-sm outline-none',
-                  'hover:bg-accent focus-visible:bg-accent',
-                  checked && 'font-semibold',
-                )}
-                onClick={() => pick(door)}
-              >
-                <span className="inline-flex w-3 justify-center">
-                  {checked ? <CheckIcon className="size-3.5" /> : null}
-                </span>
-                <span data-door={door} className="inline-flex">
-                  <span className="z1r-door-line" />
-                </span>
-                <span className="flex-1 truncate">{word}</span>
-                <kbd className="text-[0.7rem] text-muted-foreground">{index + 1}</kbd>
-              </button>
-            );
-          })}
-        </div>
+      <PopoverContent align="center" className="z1r-ui w-44 p-1">
+        <DoorMenu label={`${SIDE_NAME[side]} door`} current={current} onPick={pick} />
       </PopoverContent>
     </Popover>
   );

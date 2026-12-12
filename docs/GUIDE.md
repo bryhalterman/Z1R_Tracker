@@ -31,7 +31,7 @@ and the maps to its right:
 
 | Area | What it holds |
 | --- | --- |
-| Header | Seed, Hints, Export, Import, Reset, and the Maps layout choice |
+| Header | Seed, Hints, Export, Import, Reset, and the Maps, Door gaps, and Right-click room choices |
 | Left column | Item locations, one row per level, above the item palette |
 | Overworld and Levels | The overworld map and the dungeon room map |
 
@@ -42,7 +42,15 @@ The **Maps** choice in the header sets how the two maps sit:
 - **Side by side** keeps them side by side at every width.
 - **Stacked** puts the overworld above the dungeon room map at every width.
 
-The choice is remembered in this browser.
+**Door gaps** sets how wide the doorway gaps between dungeon rooms are:
+**Thin**, **Medium**, or **Wide**, the default.
+
+**Right-click room** sets what a right click on a dungeon room does:
+
+- **Palette** opens a menu to set the room's stairs and item.
+- **Clear** forgets everything recorded about the room at once.
+
+Each choice is remembered in this browser.
 
 ## Set up the seed
 
@@ -285,8 +293,21 @@ Level 9 is complete once its rooms record both Ganon and Zelda.
 Hover a number to read its state.
 The title also counts the rooms you have recorded on that level.
 
-Click a room to select it and mark it visited.
-A visited room is drawn as an inked box; an unvisited room is bare paper.
+Click a room to select it and mark it known,
+and click it again to mark it cleared.
+Hold the button down and drag across the map to mark every room you pass known;
+a drag never marks a room cleared.
+A cleared room is drawn as an inked box, a known room as a fainter dashed box,
+and an unmarked room is bare paper.
+A room saved as visited by an earlier version loads as cleared.
+
+Right-click a room to open its palette,
+unless **Right-click room** in the header is set to **Clear**.
+The palette sets the room's **Stairs** and **Item**;
+either one also marks the room cleared.
+Click the selected item again to take it out of the room.
+**Clear room** in the palette forgets everything recorded about the room.
+
 The room card beside or under the map holds everything about the selected room.
 It opens with the room drawn: its layout across the floor,
 its boss faint behind that, and its four walls with their doors.
@@ -299,11 +320,11 @@ Hover a room to read everything recorded about it.
 
 ### Use the room toggles
 
-The top row of the card has three buttons:
+The top row of the card has three controls:
 
-| Button | What it does |
+| Control | What it does |
 | --- | --- |
-| Visited | Marks the room walked, or removes the mark |
+| Unmarked, Known, Cleared | Sets the room's mark |
 | Entrance | Makes this the room you enter the level by; a level has one, shown by the pennant |
 | Wipe | Forgets everything recorded about the room |
 
@@ -321,7 +342,7 @@ and press Enter to take the first match.
 Arrow keys move through the list and Escape closes it.
 Choose **Not recorded** to clear the layout.
 
-Picking a layout marks the room visited.
+Picking a layout marks the room cleared.
 The room's cell on the map draws the layout faintly under its marks.
 In the pictures a block is a solid square, a statue a ring,
 water a filled square with a line through it, sand a dot,
@@ -384,25 +405,26 @@ replaces the room that has held it longest.
 
 ### Record the doors
 
-The **Doors** row works like a paint brush:
+The map has a gap between each pair of rooms and along its edge;
+each gap is one doorway, shared by the rooms on either side.
+Click a gap to step it to the next state,
+or right-click it to pick a state from a menu.
 
-1. Pick a door state, or press its number key.
-1. Click the walls of the room drawing at the top of the card to paint them.
+| Key | State | Meaning | Mark |
+| --- | --- | --- | --- |
+| 1 | Open | A doorway you can walk or bomb through | A plain green bar |
+| 2 | Wall | A solid wall | A white bar with a dark edge |
+| 3 | Shutter | A door that closes until the room is cleared | A blue barred bar with a white border |
+| 4 | Locked | A door that needs a key | A gold bar with a keyhole dot |
+| 5 | Clear | Unknown, the starting state | Nothing |
 
-| Key | State | Meaning |
-| --- | --- | --- |
-| 1 | Open | An open doorway |
-| 2 | Locked | A door that needs a key |
-| 3 | Shutter | A door that closes until the room is cleared |
-| 4 | Wall | A solid wall |
-| 5 | Bombed | A wall you bombed that did not open |
-| 6 | Clear | Unknown, the starting state |
+A click steps Open, Wall, Shutter, Locked, then back to unknown.
+The number keys pick a state while the menu is open.
+The four walls of the room drawing on the card set the same doorways:
+click a wall for the menu, or right-click it to reset it to unknown.
 
-The state stays picked until you choose another,
-so four open doors take five clicks.
-Clicking a wall that already shows the picked state resets it to unknown,
-and right-clicking a wall always does.
-The number keys work anywhere on the page except in text fields.
+A save from an earlier version loads a bomb door as Open
+and a bombed wall as Wall.
 
 ### Mark a push block
 
@@ -523,8 +545,13 @@ The tracker has these mouse and keyboard shortcuts:
 | Overworld | Right-click a screen | Clear its mark |
 | Overworld | Left or Right arrow on a screen | Step through the marks |
 | Overworld | Esc | Let go of the selected screen |
-| Levels panel | Number keys 1 to 6 | Pick a door state (Open … Clear) |
-| Levels | Right-click a wall | Reset the wall to unknown |
+| Door menu | Number keys 1 to 5 | Pick a door state (Open … Clear) |
+| Levels | Click a room | Mark it known, then cleared |
+| Levels | Drag across rooms | Mark them known |
+| Levels | Right-click a room | Open its palette, or clear it |
+| Levels | Click a gap | Step the doorway to its next state |
+| Levels | Right-click a gap | Pick the doorway's state |
+| Levels | Right-click a card wall | Reset the wall to unknown |
 | Locations | Click or right-click a chip | Toggle Collected |
 
 ## Read the tracker without color

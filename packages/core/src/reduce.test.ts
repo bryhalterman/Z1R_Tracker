@@ -22,7 +22,7 @@ test('a handled edit still bumps rev and stamps updatedAt', () => {
 });
 
 test('roomIsBare reads a flag left undefined as unset', () => {
-  const room = { ...emptyRoom(), visited: undefined } as unknown as RoomNote;
+  const room = { ...emptyRoom(), cleared: undefined } as unknown as RoomNote;
   assert.equal(roomIsBare(room), true);
 });
 
@@ -39,7 +39,7 @@ test('setRoomNote refuses a patch with one bad field, wherever it sits', () => {
     { cleared: 'yes' },
     { transport: 2.5 },
     { doors: { up: 'open' } },
-    { known: true, visited: true },
+    { known: true, cleared: true },
   ];
   for (const patch of bad) {
     const action = { type: 'setRoomNote', level: 1, room: 'A1', patch } as unknown as Action;
@@ -51,9 +51,9 @@ test('setRoomNote never takes the eviction stamp from a caller', () => {
   const state = createInitialState(0);
   const next = reduce(
     state,
-    { type: 'setRoomNote', level: 1, room: 'A1', patch: { visited: true, transportSeq: 9 } },
+    { type: 'setRoomNote', level: 1, room: 'A1', patch: { cleared: true, transportSeq: 9 } },
     1,
   );
   assert.equal(next.rooms['1']?.['A1']?.transportSeq, 0);
-  assert.equal(next.rooms['1']?.['A1']?.visited, true);
+  assert.equal(next.rooms['1']?.['A1']?.cleared, true);
 });

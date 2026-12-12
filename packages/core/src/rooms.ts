@@ -80,13 +80,42 @@ export function isRoomSide(side: string): side is RoomSide {
   return ROOM_SIDE_SET.has(side);
 }
 
+/** The side of the next room that faces this one across a doorway. */
+export const OPPOSITE_SIDE: Readonly<Record<RoomSide, RoomSide>> = {
+  north: 'south',
+  east: 'west',
+  south: 'north',
+  west: 'east',
+};
+
+const SIDE_STEP: Readonly<Record<RoomSide, readonly [number, number]>> = {
+  north: [0, -1],
+  east: [1, 0],
+  south: [0, 1],
+  west: [-1, 0],
+};
+
+/**
+ * The room across `side` of `room`, or '' at the edge of the grid.
+ *
+ * A doorway is one opening shared by two rooms, so whatever it turned out to
+ * be is true from both sides; the reducer reads this to record it on both.
+ */
+export function roomNeighbor(room: string, side: RoomSide): string {
+  const row = 'ABCDEFGH'.indexOf(room.charAt(0)) + 1;
+  const col = Number(room.slice(1));
+  const [dx, dy] = SIDE_STEP[side];
+  const next = roomId(col + dx, row + dy);
+  return isRoomId(next) ? next : '';
+}
+
 /**
  * What a doorway turned out to be.
  *
  * `unknown` is the starting value and a real answer in itself: "I have not
  * stood in front of this wall" is different from "there is nothing there".
  */
-export type DoorState = 'unknown' | 'open' | 'wall' | 'bombed' | 'locked' | 'shutter';
+export type DoorState = 'unknown' | 'open' | 'wall' | 'locked' | 'shutter';
 
 export interface DoorStateDef {
   readonly id: DoorState;
@@ -102,24 +131,16 @@ export interface DoorStateDef {
 }
 
 /**
- * All six states, in the order a renderer should offer them.
+ * All five states, in the order a control steps through them.
  *
- * The first three are the ones worth a click on the grid itself — they are
- * what you learn by walking into a wall. The last three are specific enough
- * that you only ever set them deliberately. The model draws no distinction
- * between the two groups: which of them a given control exposes is the UI's
- * business, and baking a "cycleable" flag in here would freeze one interaction
- * design into the save format.
+ * Open covers every way through: a doorway, and a wall a bomb opened. A wall
+ * that stayed shut after a bomb is just a wall. Which of these a given control
+ * exposes is the UI's business, so the model draws no distinction between them.
  */
 export const DOOR_STATES: readonly DoorStateDef[] = [
   { id: 'unknown', name: 'Unknown', tag: '??' },
   { id: 'open', name: 'Open', tag: 'OP' },
   { id: 'wall', name: 'Wall', tag: 'WL' },
-  // A wall you have already spent a bomb on and that did not open, which is
-  // worth a state of its own precisely because it looks identical to one you
-  // have not tested yet. The tag is the bomb struck out, not an invitation to
-  // bring another.
-  { id: 'bombed', name: 'Bombed, solid', tag: 'BX' },
   { id: 'locked', name: 'Locked', tag: 'LK' },
   // Closes behind you and opens again when the room is cleared, so a shutter
   // you remember is a fight you have not finished.
@@ -325,11 +346,9 @@ export function resolveRoomFrom(room: Pick<RoomNote, 'from' | 'stairs'>): RoomSl
  * stairs — and persistence would otherwise have to discriminate on load.
  */
 export interface RoomNote {
-  visited: boolean;
   /**
-   * Known to exist without having been walked: read off the level's Map item
-   * in game, or out of a guide. Independent of `visited` — a room can be
-   * premarked and later walked, and the sheet draws the walked state over it.
+   * Known to exist without having been cleared: read off the level's Map item
+   * in game, or out of a guide. Never alongside `cleared`, which says more.
    */
   known: boolean;
   /** `RoomItemDef` id known to be here. Empty until identified. */
@@ -375,8 +394,10 @@ export interface RoomNote {
   /** Whether a block here might push, and whether that has been tried. */
   pushBlock: RoomPushBlock;
   /**
-   * Every enemy in the room killed. A drop room gives its item up only then,
-   * so this is what says the drop has been had.
+   * Walked and fought through: the sheet's solid box. A drop room gives its
+   * item up only once every enemy is down, so this is also what says the drop
+   * has been had. Saves from before it replaced `visited` load a visited room
+   * as cleared.
    */
   cleared: boolean;
 }
@@ -408,7 +429,6 @@ export type RoomNotePatch = Partial<Omit<RoomNote, 'doors'>> & { doors?: Partial
 
 export function emptyRoom(): RoomNote {
   return {
-    visited: false,
     known: false,
     item: '',
     boss: '',
@@ -429,7 +449,7 @@ export function emptyRoom(): RoomNote {
  * The flags a bare room has none of. Read for truthiness rather than compared
  * with `false`, so a flag a patch left `undefined` still reads as unset.
  */
-const ROOM_FLAGS = ['visited', 'known', 'collected', 'ladder', 'cleared'] as const;
+const ROOM_FLAGS = ['known', 'collected', 'ladder', 'cleared'] as const;
 
 /**
  * The value every other field holds on a bare room. `transportSeq` is left out

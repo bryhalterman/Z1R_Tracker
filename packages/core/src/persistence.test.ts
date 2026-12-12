@@ -319,7 +319,7 @@ test('migrate stores rooms under the level key the reducer reads', () => {
   save.rooms = { '03': { A1: { visited: true } } };
   const state = migrate(save);
   assert.ok(state);
-  assert.equal(state.rooms['3']?.A1?.visited, true);
+  assert.equal(state.rooms['3']?.A1?.cleared, true);
   assert.equal('03' in state.rooms, false);
 });
 

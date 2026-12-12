@@ -1869,6 +1869,9 @@
    * over two lines and the boss palette over three.
    */
   --z1r-room-aside: 272px;
+  /* The doorway gap between rooms. A per-browser choice in the toolbar sets
+     it inline on the panel; this is the default it falls back to. */
+  --z1r-door-gap: 12px;
   min-inline-size: 0;
 }
 
@@ -1972,8 +1975,9 @@
 .z1r-room-caption {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: var(--z1r-door-gap);
+  padding-inline: var(--z1r-door-gap);
   margin-block-end: 4px;
-  border-inline-start: var(--z1r-border-width) solid transparent;
   font-size: var(--z1r-text-lg);
   font-weight: 800;
   line-height: 1.2;
@@ -1982,25 +1986,21 @@
   user-select: none;
 }
 
-.z1r-room-caption-cell {
-  /* The right rule each room cell carries, so the centres match. */
-  border-inline-end: var(--z1r-border-width) solid transparent;
-}
-
 .z1r-room-grid {
   display: grid;
   /*
+   * A gap track, then a room and a gap for each column: the doorways sit in
+   * the gap tracks, edges included. See `room-grid/gaps.ts`.
+   *
    * minmax(0, 1fr), not 1fr: a bare 1fr track will not shrink below the
    * min-content of what is in it, and a cell under an aspect-ratio carrying art
    * has a min-content wider than an eighth of a narrow dock — so the last
    * column laid out past the sheet's own edge.
    */
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 0;
-  /* The heavy rules are the cell boundaries themselves, drawn once on the
-     container so neighbours share a line instead of doubling it. */
-  border-block-start: var(--z1r-border-width) solid var(--z1r-room-rule-heavy);
-  border-inline-start: var(--z1r-border-width) solid var(--z1r-room-rule-heavy);
+  grid-template-columns: var(--z1r-door-gap) repeat(8, minmax(0, 1fr) var(--z1r-door-gap));
+  grid-template-rows: var(--z1r-door-gap) repeat(8, auto var(--z1r-door-gap));
+  /* A held press dragged across rooms marks them; it must not select text. */
+  user-select: none;
 }
 
 .z1r-room {
@@ -2011,10 +2011,8 @@
   font: inherit;
   color: var(--z1r-room-ink);
   background: transparent;
-  border: 0;
-  border-block-end: var(--z1r-border-width) solid var(--z1r-room-rule-heavy);
-  border-inline-end: var(--z1r-border-width) solid var(--z1r-room-rule-heavy);
-  border-radius: 0;
+  border: var(--z1r-border-width) solid var(--z1r-room-rule-heavy);
+  border-radius: var(--z1r-radius-cell);
   cursor: pointer;
 }
 
@@ -2023,18 +2021,18 @@
 }
 
 /*
- * A visited room is pencilled in: an inked box inset from the rules, the way
- * you would draw it over the squares. Unvisited is left as bare paper, so the
- * difference is a drawn shape rather than a shade.
+ * A cleared room is pencilled in: an inked box inset from the rules, the way
+ * you would draw it over the squares. An unmarked room is left as bare paper,
+ * so the difference is a drawn shape rather than a shade.
  */
-.z1r-room[data-visited='true']::before {
+.z1r-room[data-cleared='true']::before {
   content: '';
   position: absolute;
   inset: 3px;
   background: color-mix(in srgb, var(--z1r-room-ink) 7%, transparent);
   border: var(--z1r-border-width) solid var(--z1r-room-ink);
-  /* Walked rooms are lit: a soft warm glow around the inked box, spilling
-     just past it. Decoration on top of the box, which already says "visited"
+  /* Cleared rooms are lit: a soft warm glow around the inked box, spilling
+     just past it. Decoration on top of the box, which already says "cleared"
      by its shape. A shadow rather than a background, because at a dock's cell
      size the box covers nearly all of the cell and a background glow hid
      under it. */
@@ -2043,12 +2041,12 @@
 }
 
 /*
- * Known but not walked — premarked from the level's Map or a guide. A dashed
- * box, inset a little further than the walked one and fainter: the same shape
+ * Known but not cleared — premarked from the level's Map or a guide. A dashed
+ * box, inset a little further than the cleared one and fainter: the same shape
  * family, but a dashed line against a solid one rather than a shade apart.
- * A walked room drops it, since the solid box says more.
+ * A cleared room drops it, since the solid box says more.
  */
-.z1r-room[data-known='true'][data-visited='false']::before {
+.z1r-room[data-known='true'][data-cleared='false']::before {
   content: '';
   position: absolute;
   inset: 4px;
@@ -2066,180 +2064,57 @@
   outline-offset: -2px;
 }
 
-/* ------------------------------------------------------------- door edges */
+/* ------------------------------------------------------------ door gaps */
 
 /*
- * Each edge covers half its side and sits in a 10px band, so the drawn rule
- * lands inside the cell rather than on the boundary it shares with the next.
- *
- * Display only. Doors are set from the compass in the detail strip, so an edge
- * takes no pointer events: a click anywhere in a room, wall band included, is
- * a click on the room.
+ * The doorways, one gap between each pair of rooms and along the sheet's edge.
+ * A click steps the door on and a right click lists the states, so the gap is a
+ * button; it is out of the tab order, since the room card's compass sets the
+ * same doors from the keyboard.
  */
-.z1r-room-door {
-  position: absolute;
+.z1r-gap {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
   padding: 0;
+  font: inherit;
   background: transparent;
   border: 0;
-  pointer-events: none;
-  z-index: 3;
+  border-radius: var(--z1r-radius-cell);
+  cursor: pointer;
 }
 
-.z1r-room-door.n,
-.z1r-room-door.s {
-  inset-inline: 25%;
-  block-size: 10px;
+.z1r-gap:hover {
+  background: color-mix(in srgb, var(--z1r-room-ink) 12%, transparent);
 }
 
-.z1r-room-door.e,
-.z1r-room-door.w {
-  inset-block: 22%;
-  inline-size: 10px;
-}
-
-.z1r-room-door.n {
-  inset-block-start: 0;
-}
-
-.z1r-room-door.s {
-  inset-block-end: 0;
-}
-
-.z1r-room-door.w {
-  inset-inline-start: 0;
-}
-
-.z1r-room-door.e {
-  inset-inline-end: 0;
-}
-
-.z1r-room-door::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  margin: auto;
-}
-
-.z1r-room-door.n::after,
-.z1r-room-door.s::after {
-  inline-size: 100%;
-  block-size: 0;
-}
-
-.z1r-room-door.e::after,
-.z1r-room-door.w::after {
-  inline-size: 0;
-  block-size: 100%;
-}
-
-/* unknown draws nothing at all — most edges are unknown most of the time. */
-
-/*
- * Six states, six line treatments: nothing, a gapped line, a solid one, a solid
- * one struck through, double, dotted. Hue reinforces each and carries none of
- * them.
- *
- * Open is drawn as two stubs with a gap, which is both how a doorway is drawn
- * on paper and the reason it is not simply a solid line in another colour: open
- * and wall were a green line and an ink line of the same shape, which is state
- * by colour alone. Bombed is the wall's own solid line with a short tick across
- * it: it is a wall, and the tick is the bomb already spent on it. It was dashed
- * once, which read as a gap you could get through — the opposite of what the
- * state now means. Every edge also names its state, with the model's own
- * two-letter tag, in its tooltip.
- */
-.z1r-room-door.n[data-door='open']::after,
-.z1r-room-door.s[data-door='open']::after {
-  block-size: 3px;
-}
-
-.z1r-room-door.e[data-door='open']::after,
-.z1r-room-door.w[data-door='open']::after {
-  inline-size: 3px;
+/* The paper's own cursor wins while an item is armed: a gap takes no item. */
+.z1r-room-paper[data-arming='true'] .z1r-gap {
+  cursor: default;
 }
 
 /*
- * The two stubs, for the sheet's edges and the room card's door lines alike:
- * across on a north or south side, upright on an east or west one.
+ * One mark of one size for every state, across the gap's run: only the fill
+ * says which. Each fill also differs by more than its hue — see the door
+ * state rules below.
  */
-.z1r-room-door.n[data-door='open']::after,
-.z1r-room-door.s[data-door='open']::after,
-[data-door='open'] > .z1r-door-line {
-  background: linear-gradient(to right, var(--z1r-good) 0 32%, transparent 32% 68%, var(--z1r-good) 68% 100%);
+.z1r-gap-mark {
+  border-radius: var(--z1r-radius-cell);
 }
 
-.z1r-room-door.e[data-door='open']::after,
-.z1r-room-door.w[data-door='open']::after,
-.z1r-door-wall[data-side='w'][data-door='open'] > .z1r-door-line,
-.z1r-door-wall[data-side='e'][data-door='open'] > .z1r-door-line {
-  background: linear-gradient(
-    to bottom,
-    var(--z1r-good) 0 32%,
-    transparent 32% 68%,
-    var(--z1r-good) 68% 100%
-  );
+.z1r-gap[data-axis='v'] > .z1r-gap-mark {
+  inline-size: 70%;
+  block-size: 40%;
 }
 
-.z1r-room-door[data-door='wall']::after {
-  border-block-start: 3px solid var(--z1r-room-ink);
+.z1r-gap[data-axis='h'] > .z1r-gap-mark {
+  inline-size: 40%;
+  block-size: 70%;
 }
 
-.z1r-room-door[data-door='bombed']::after {
-  border-block-start: 3px solid var(--z1r-bad);
-}
-
-/*
- * The tick. `::after` carries the wall line for every state, so the strike gets
- * the free pseudo-element, and it is only generated for this one state. It runs
- * across the line — upright on a north or south edge, flat on an east or west
- * one — and stays inside the 10px edge so it cannot reach into the cell art.
- */
-.z1r-room-door[data-door='bombed']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  inline-size: 3px;
-  block-size: 9px;
-  background: var(--z1r-bad);
-}
-
-.z1r-room-door[data-door='locked']::after {
-  border-block-start: 3px double var(--z1r-accent);
-}
-
-.z1r-room-door[data-door='shutter']::after {
-  border-block-start: 3px dotted var(--z1r-stair);
-}
-
-.z1r-room-door.e[data-door='wall']::after,
-.z1r-room-door.w[data-door='wall']::after {
-  border-block-start: 0;
-  border-inline-start: 3px solid var(--z1r-room-ink);
-}
-
-.z1r-room-door.e[data-door='bombed']::after,
-.z1r-room-door.w[data-door='bombed']::after {
-  border-block-start: 0;
-  border-inline-start: 3px solid var(--z1r-bad);
-}
-
-.z1r-room-door.e[data-door='bombed']::before,
-.z1r-room-door.w[data-door='bombed']::before {
-  inline-size: 9px;
-  block-size: 3px;
-}
-
-.z1r-room-door.e[data-door='locked']::after,
-.z1r-room-door.w[data-door='locked']::after {
-  border-block-start: 0;
-  border-inline-start: 3px double var(--z1r-accent);
-}
-
-.z1r-room-door.e[data-door='shutter']::after,
-.z1r-room-door.w[data-door='shutter']::after {
-  border-block-start: 0;
-  border-inline-start: 3px dotted var(--z1r-stair);
+/* Unknown draws nothing until hovered: most doorways are unknown most of the time. */
+.z1r-gap[data-door='unknown']:hover > .z1r-gap-mark {
+  outline: var(--z1r-border-width) dashed var(--z1r-muted);
 }
 
 /* ----------------------------------------------------------- room contents */
@@ -2596,56 +2471,45 @@
   border: var(--z1r-border-width) dashed var(--z1r-muted);
 }
 
-/* Open: two stubs with a gap — a doorway, drawn the way paper draws one. No
-   rule here: the room card's open door shares the sheet's open-edge rule,
-   earlier in this file. */
-
-/* Wall: solid. */
-[data-door='wall'] > .z1r-door-line {
-  background: var(--z1r-text);
+/*
+ * The four answers, one fill each. Hue reinforces each and carries none of
+ * them: open is a plain fill, wall a plain light fill with a dark edge,
+ * locked has a keyhole cut into it, and shutter is barred inside a light
+ * border.
+ */
+[data-door='open'] > .z1r-door-line,
+.z1r-gap[data-door='open'] > .z1r-gap-mark {
+  background: var(--z1r-door-open);
 }
 
-/* Bombed: the wall's solid line with a tick across it, the bomb spent. */
-[data-door='bombed'] > .z1r-door-line {
-  background: var(--z1r-bad);
+[data-door='wall'] > .z1r-door-line,
+.z1r-gap[data-door='wall'] > .z1r-gap-mark {
+  background: var(--z1r-door-wall);
+  box-shadow: inset 0 0 0 var(--z1r-border-width) var(--z1r-bg);
 }
 
-[data-door='bombed'] > .z1r-door-line::after {
-  content: '';
-  position: absolute;
-  inset: -3px 0;
-  margin-inline: auto;
-  inline-size: 3px;
-  background: var(--z1r-bad);
-  box-shadow: 0 0 0 1px var(--z1r-panel);
+[data-door='locked'] > .z1r-door-line,
+.z1r-gap[data-door='locked'] > .z1r-gap-mark {
+  background: radial-gradient(circle, var(--z1r-bg) 0 1.5px, var(--z1r-door-locked) 2px);
 }
 
-.z1r-door-wall[data-side='w'][data-door='bombed'] > .z1r-door-line::after,
-.z1r-door-wall[data-side='e'][data-door='bombed'] > .z1r-door-line::after {
-  inset: 0 -3px;
-  margin-inline: 0;
-  margin-block: auto;
-  inline-size: auto;
-  block-size: 3px;
+[data-door='shutter'] > .z1r-door-line,
+.z1r-gap[data-door='shutter'] > .z1r-gap-mark {
+  background: repeating-linear-gradient(
+    to right,
+    var(--z1r-door-shutter) 0 2px,
+    color-mix(in srgb, var(--z1r-door-shutter) 40%, var(--z1r-bg)) 2px 4px
+  );
+  box-shadow: 0 0 0 var(--z1r-border-width-thick) var(--z1r-door-wall);
 }
 
-/* Locked: double. */
-[data-door='locked'] > .z1r-door-line {
-  border-block: 2px solid var(--z1r-accent);
-}
-
-.z1r-door-wall[data-side='w'][data-door='locked'] > .z1r-door-line,
-.z1r-door-wall[data-side='e'][data-door='locked'] > .z1r-door-line {
-  border-block: 0;
-  border-inline: 2px solid var(--z1r-accent);
-}
-
-/* Shutter: bars. */
-[data-door='shutter'] > .z1r-door-line {
-  background: repeating-linear-gradient(to right, var(--z1r-stair) 0 2px, transparent 2px 4px);
-}
-
+/* Bars run across the mark's length, so an upright one is barred flat. */
 .z1r-door-wall[data-side='w'][data-door='shutter'] > .z1r-door-line,
-.z1r-door-wall[data-side='e'][data-door='shutter'] > .z1r-door-line {
-  background: repeating-linear-gradient(to bottom, var(--z1r-stair) 0 2px, transparent 2px 4px);
+.z1r-door-wall[data-side='e'][data-door='shutter'] > .z1r-door-line,
+.z1r-gap[data-axis='v'][data-door='shutter'] > .z1r-gap-mark {
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--z1r-door-shutter) 0 2px,
+    color-mix(in srgb, var(--z1r-door-shutter) 40%, var(--z1r-bg)) 2px 4px
+  );
 }

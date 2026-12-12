@@ -2,10 +2,15 @@
  * The dungeon room sheet.
  *
  * One level at a time on the fixed 8x8 grid `core/rooms.ts` models, drawn as
- * ruled graph paper: a room you have walked is a box inked onto the sheet, a
- * room you have not is bare paper. That is the shape a runner's own paper map
- * takes, and it is why this is not a table of buttons — "mapped" versus "not
- * mapped" has to read at a glance, from a drawn shape rather than a shade.
+ * a sheet of rooms with the doorways in the gaps between them: a room you have
+ * cleared is a box inked onto the sheet, one you know of is a dashed box, and
+ * one you have not met is bare paper. "Mapped" versus "not mapped" has to read
+ * at a glance, from a drawn shape rather than a shade.
+ *
+ * A left click steps a room on — unmarked to known, known to cleared — and a
+ * held press dragged across rooms marks each one it crosses known. A right
+ * click opens the room palette or clears the room, as the toolbar sets. A gap
+ * steps through the door states on a left click and lists them on a right one.
  *
  * Which level is showing and which room is selected are **view state**, held
  * here in closures rather than in the store. Neither belongs in a saved run,
@@ -23,16 +28,21 @@ import {
   DUNGEONS,
   ROOM_COLUMNS,
   ROOM_ITEMS_BY_ID,
+  isRoomSide,
   levelProgress,
   SHUFFLE_POOL,
   type Action,
   type ItemDef,
   type RoomNote,
-  type RoomNotePatch,
   type SpriteResolver,
   type Store,
 } from '@z1r/core';
 import { runPatches, type Patch } from './patch.js';
+import { DOOR_GAP_PX, doorGap, roomRightClick } from './dungeon-prefs.js';
+import { onDispose } from './shared/disposers.js';
+import { stepPatch, wipePatch } from './room-card/room-text.js';
+import { gapDoor, nextDoor } from './room-grid/gaps.js';
+import type { RoomMenu } from './room-grid/RoomMenus.js';
 import { askToConfirm } from './confirm/ask.js';
 import { mountRoomCard } from './room-card/mount.js';
 import { mountRoomGrid } from './room-grid/mount.js';
@@ -157,6 +167,8 @@ export function buildRooms(
    */
   let level = LEVELS[0] ?? 1;
   let selected = '';
+  /** The right-click menu showing, if any. */
+  let menu: RoomMenu | null = null;
 
   /** This panel's own patches, so view-state changes can replay them alone. */
   const own: Patch[] = [];
@@ -191,6 +203,7 @@ export function buildRooms(
     // The selection names a room on the level you were looking at, and the
     // same id on another level is a different room.
     selected = '';
+    menu = null;
     redraw();
   };
 
@@ -269,35 +282,25 @@ export function buildRooms(
   body.append(paper);
 
   /**
-   * A room click: drop the armed item, or select the room — and, on the room
-   * already selected, step it through clear → visited → known → clear.
+   * A room click: drop the armed item, or select the room and step it on —
+   * unmarked to known, known to cleared. A cleared room is only selected:
+   * taking a mark back off is the right click's job, or the room card's.
    */
   const touchRoom = (room: string) => {
+    // The click that ends a drag stroke is the stroke's, not a step.
+    if (strokeJustPainted) return;
     const armed = placement.get().item;
     // An overworld-only item armed — the Letter, say — never lands in a room,
     // and the click does nothing: the sheet's cursor already says nothing will
     // happen.
     if (armed && !ROOM_ITEMS_BY_ID.has(armed)) return;
     if (!armed) {
-      /*
-       * Select first, cycle second. The first click on a room only selects it,
-       * so picking a walked room to fill in its doors or boss never changes
-       * what the sheet says about it. Clicking the room that is already
-       * selected steps it on: visited first, since mapping is mostly "I walked
-       * in here", then known — seen on the level's Map or in a guide — then
-       * back to clear. Core keeps known and visited exclusive.
-       */
-      if (room !== selected) {
+      const patch = stepPatch(roomsOf(store.getState())[room]);
+      if (!patch) {
         selected = room;
         redraw();
         return;
       }
-      const note = roomsOf(store.getState())[room];
-      const patch: RoomNotePatch = note?.visited
-        ? { known: true }
-        : note?.known
-          ? { known: false, visited: false }
-          : { visited: true };
       commit(room, { type: 'setRoomNote', level, room, patch });
       return;
     }
@@ -311,7 +314,7 @@ export function buildRooms(
         room,
         current === armed
           ? { type: 'setRoomItem', level, room, item: '' }
-          : { type: 'setRoomNote', level, room, patch: { item: armed, visited: true } },
+          : { type: 'setRoomNote', level, room, patch: { item: armed, cleared: true } },
       );
       return store.getState() !== before;
     });
@@ -320,9 +323,112 @@ export function buildRooms(
   /** Whether the armed item — or the one being dragged — can land in a room. */
   const roomCanTake = () => ROOM_ITEMS_BY_ID.has(placement.get().item);
 
-  // The 64 cells, drawn by React — see `room-grid/`. `touchRoom` above is
-  // still what a click does; the grid only draws.
+  // The 64 cells and the gaps between them, drawn by React — see
+  // `room-grid/`. `touchRoom` above is still what a click does, and the
+  // listeners below what a drag and a right click do; the grid only draws.
   const cells = mountRoomGrid(grid);
+
+  /* ------------------------------------------------------ drags and menus */
+
+  const roomAt = (target: EventTarget | null): string =>
+    target instanceof Element ? (target.closest<HTMLElement>('[data-room]')?.dataset.room ?? '') : '';
+
+  /** The gap under `target`: its room and side, or null. */
+  const gapAt = (target: EventTarget | null) => {
+    const gap = target instanceof Element ? target.closest<HTMLElement>('[data-gap-room]') : null;
+    const room = gap?.dataset.gapRoom ?? '';
+    const side = gap?.dataset.gapSide ?? '';
+    return room && isRoomSide(side) ? { room, side } : null;
+  };
+
+  /**
+   * A held press dragged across rooms marks each one it crosses known — the
+   * start room too, once the press has left it. Only unmarked rooms change: a
+   * stroke never takes a room back from cleared, and never clears one.
+   */
+  let stroke: { start: string; painted: boolean } | null = null;
+  let strokeJustPainted = false;
+
+  const paintKnown = (room: string) => {
+    const note = roomsOf(store.getState())[room];
+    if (note?.known || note?.cleared) return;
+    store.dispatch({ type: 'setRoomNote', level, room, patch: { known: true } });
+  };
+
+  grid.addEventListener('pointerdown', (event) => {
+    stroke = null;
+    if (event.button !== 0 || placement.get().item) return;
+    const room = roomAt(event.target);
+    if (room) stroke = { start: room, painted: false };
+  });
+
+  grid.addEventListener('pointermove', (event) => {
+    if (!stroke) return;
+    const room = roomAt(document.elementFromPoint(event.clientX, event.clientY));
+    if (!room || (room === stroke.start && !stroke.painted)) return;
+    if (!stroke.painted) {
+      stroke.painted = true;
+      paintKnown(stroke.start);
+    }
+    paintKnown(room);
+  });
+
+  const endStroke = () => {
+    if (stroke?.painted) {
+      // The click that follows this pointerup belongs to the stroke. Reset
+      // after it, so a stroke ending off the sheet cannot swallow a later one.
+      strokeJustPainted = true;
+      setTimeout(() => {
+        strokeJustPainted = false;
+      }, 0);
+    }
+    stroke = null;
+  };
+  document.addEventListener('pointerup', endStroke);
+  document.addEventListener('pointercancel', endStroke);
+  onDispose(() => {
+    document.removeEventListener('pointerup', endStroke);
+    document.removeEventListener('pointercancel', endStroke);
+  });
+
+  // A left click on a gap steps it to the next door state.
+  grid.addEventListener('click', (event) => {
+    const gap = gapAt(event.target);
+    if (!gap) return;
+    const state = nextDoor(gapDoor(roomsOf(store.getState()), gap.room, gap.side));
+    store.dispatch({ type: 'setRoomDoor', level, room: gap.room, side: gap.side, state });
+  });
+
+  grid.addEventListener('contextmenu', (event) => {
+    const gap = gapAt(event.target);
+    const room = gap ? '' : roomAt(event.target);
+    if (!gap && !room) return;
+    event.preventDefault();
+    if (gap) {
+      menu = { kind: 'gap', room: gap.room, side: gap.side, x: event.clientX, y: event.clientY };
+      redraw();
+      return;
+    }
+    if (roomRightClick.get() === 'clear') {
+      menu = null;
+      commit(room, { type: 'setRoomNote', level, room, patch: wipePatch() });
+      return;
+    }
+    selected = room;
+    menu = { kind: 'room', room, side: 'north', x: event.clientX, y: event.clientY };
+    redraw();
+  });
+
+  const closeMenu = () => {
+    if (!menu) return;
+    menu = null;
+    redraw();
+  };
+
+  // The door gap width, a per-browser choice made in the toolbar.
+  const applyGap = () => root.style.setProperty('--z1r-door-gap', `${DOOR_GAP_PX[doorGap.get()]}px`);
+  applyGap();
+  onDispose(doorGap.watch(applyGap));
 
   /* -------------------------------------------------------------- room card */
 
@@ -351,7 +457,17 @@ export function buildRooms(
   });
 
   own.push((state) =>
-    cells.render({ state, level, selected, resolver, onTouch: touchRoom, canDrop: roomCanTake }),
+    cells.render({
+      state,
+      level,
+      selected,
+      resolver,
+      onTouch: touchRoom,
+      canDrop: roomCanTake,
+      menu,
+      onMenuClose: closeMenu,
+      commit: (action) => store.dispatch(action),
+    }),
   );
 
   own.push((state) => {

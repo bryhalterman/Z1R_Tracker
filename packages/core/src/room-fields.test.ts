@@ -12,7 +12,9 @@ import {
 
 test('isDoorState takes a defined door state and nothing else', () => {
   assert.equal(isDoorState('open'), true);
-  assert.equal(isDoorState('bombed'), true);
+  assert.equal(isDoorState('shutter'), true);
+  // Retired ids: a save carrying them is translated on load, not taken as is.
+  assert.equal(isDoorState('bombed'), false);
   assert.equal(isDoorState('bomb'), false);
   assert.equal(isDoorState(''), false);
   assert.equal(isDoorState(3), false);

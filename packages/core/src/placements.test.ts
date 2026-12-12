@@ -292,7 +292,7 @@ test('a room with no item cannot be collected', () => {
     type: 'setRoomNote',
     level: 1,
     room: 'A1',
-    patch: { visited: true },
+    patch: { cleared: true },
   });
   assert.equal(reduce(base, { type: 'collectRoom', level: 1, room: 'A1', collected: true }), base);
   const patched = reduce(base, {
@@ -338,7 +338,7 @@ test('a patch that leaves collected alone does not grant again', () => {
   let state = placeRoom(createInitialState(), 1, 'A1', 'bow');
   state = reduce(state, { type: 'collectRoom', level: 1, room: 'A1', collected: true });
   state = reduce(state, { type: 'setItem', id: 'bow', value: 0 });
-  state = reduce(state, { type: 'setRoomNote', level: 1, room: 'A1', patch: { visited: true } });
+  state = reduce(state, { type: 'setRoomNote', level: 1, room: 'A1', patch: { cleared: true } });
   assert.equal(state.items['bow'], 0);
   assert.equal(state.rooms['1']?.A1?.collected, true);
 });

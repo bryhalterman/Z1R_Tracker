@@ -44,6 +44,12 @@
      shape of its own as well — so these are fills, not readability pairs. */
   --z1r-water: #5681ff;
   --z1r-sand: #e06400;
+  /* Dungeon doorways, on the sheet's gaps and the room card's compass. Fills,
+     never text, and each state has a shape of its own as well as its color. */
+  --z1r-door-open: var(--z1r-good);
+  --z1r-door-wall: var(--z1r-text);
+  --z1r-door-locked: var(--z1r-accent);
+  --z1r-door-shutter: var(--z1r-water);
 
   /* Geometry. */
   /*
