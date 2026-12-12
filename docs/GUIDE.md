@@ -31,11 +31,12 @@ and the maps to its right:
 
 | Area | What it holds |
 | --- | --- |
-| Header | Seed, Hints, Export, Import, Reset, and the Maps, Door gaps, and Right-click room choices |
+| Header | Seed, Hints, Export, Import, Reset, and Settings |
 | Left column | Item locations, one row per level, above the item palette |
 | Overworld and Levels | The overworld map and the dungeon room map |
 
-The **Maps** choice in the header sets how the two maps sit:
+**Settings** at the right end of the header opens the app settings.
+**Maps** sets how the two maps sit:
 
 - **Auto** puts them side by side when the window is wide enough,
   and stacks them when it is not.
@@ -45,12 +46,7 @@ The **Maps** choice in the header sets how the two maps sit:
 **Door gaps** sets how wide the doorway gaps between dungeon rooms are:
 **Thin**, **Medium**, or **Wide**, the default.
 
-**Right-click room** sets what a right click on a dungeon room does:
-
-- **Palette** opens a menu to set the room's stairs and item.
-- **Clear** forgets everything recorded about the room at once.
-
-Each choice is remembered in this browser.
+Each setting is remembered in this browser.
 
 ## Set up the seed
 
@@ -302,7 +298,10 @@ and an unmarked room is bare paper.
 A room saved as visited by an earlier version loads as cleared.
 
 Right-click a room to open its palette,
-unless **Right-click room** in the header is set to **Clear**.
+unless the Levels heading's right-click button reads **Right-click: clear**.
+That button names what a right click does now; click it to switch.
+In clear mode a right click forgets everything recorded about the room at once.
+The choice is remembered in this browser.
 The palette sets the room's **Stairs** and **Item**;
 either one also marks the room cleared.
 Click the selected item again to take it out of the room.

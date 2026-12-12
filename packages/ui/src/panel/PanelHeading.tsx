@@ -7,10 +7,12 @@
  * into it as islands.
  */
 
-import { ChevronDownIcon, ChevronRightIcon, CircleHelpIcon } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
+import { ChevronDownIcon, ChevronRightIcon, CircleHelpIcon, MouseIcon } from 'lucide-react';
 import { Button } from '#components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '#components/ui/tooltip';
 import { cn } from '#lib/utils';
+import { roomRightClick } from '../dungeon-prefs.js';
 
 export interface PanelToggleProps {
   name: string;
@@ -60,6 +62,32 @@ export function ClearButton({ title, onClear, className }: ClearButtonProps) {
       onClick={onClear}
     >
       Clear
+    </Button>
+  );
+}
+
+/**
+ * The Levels heading's right-click setting: one button that names what a right
+ * click on a room does now, and flips it when pressed. The words carry the
+ * state, so it reads the same without color.
+ */
+export function RightClickFlip() {
+  const mode = useSyncExternalStore(roomRightClick.watch, roomRightClick.get);
+  const clears = mode === 'clear';
+  const title = clears
+    ? 'Right-click a room clears everything recorded about it. Click to open the palette instead.'
+    : 'Right-click a room opens its stairs and item palette. Click to clear the room instead.';
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="z1r-ui tracking-normal normal-case"
+      title={title}
+      aria-label={title}
+      onClick={() => roomRightClick.set(clears ? 'palette' : 'clear')}
+    >
+      <MouseIcon aria-hidden="true" />
+      {clears ? 'Right-click: clear' : 'Right-click: palette'}
     </Button>
   );
 }

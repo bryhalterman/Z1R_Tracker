@@ -1,14 +1,14 @@
 /**
- * The toolbar's per-browser choices, each a joined strip drawn like the Levels
- * strip so the pressed choice reads by its fill, its weight and an underline
- * rather than by hue: how the two maps sit, how wide the dungeon sheet's door
- * gaps are, and what a right click on a room does.
+ * The header settings' per-browser choices, each a joined strip drawn like the
+ * Levels strip so the pressed choice reads by its fill, its weight and an
+ * underline rather than by hue: how the two maps sit, and how wide the dungeon
+ * sheet's door gaps are.
  */
 
 import { useSyncExternalStore } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '#components/ui/toggle-group';
 import { mapsLayout, type MapsLayout } from '../maps-layout.js';
-import { doorGap, roomRightClick, type DoorGap, type RoomRightClick } from '../dungeon-prefs.js';
+import { doorGap, type DoorGap } from '../dungeon-prefs.js';
 import type { Pref } from '../pref.js';
 
 interface Choice<T extends string> {
@@ -30,7 +30,7 @@ function PrefToggle<T extends string>({
 }) {
   const value = useSyncExternalStore(pref.watch, pref.get);
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center justify-between gap-3">
       <span className="text-xs text-muted-foreground">{label}</span>
       <ToggleGroup
         aria-label={ariaLabel}
@@ -81,26 +81,10 @@ const GAP_CHOICES: readonly Choice<DoorGap>[] = [
   { value: 'wide', label: 'Wide', title: 'Door gaps between rooms 12px wide' },
 ];
 
-const RIGHT_CLICK_CHOICES: readonly Choice<RoomRightClick>[] = [
-  { value: 'palette', label: 'Palette', title: 'Right-click a room to set its stairs and item' },
-  { value: 'clear', label: 'Clear', title: 'Right-click a room to clear everything recorded about it' },
-];
-
 export function MapsLayoutToggle() {
   return <PrefToggle label="Maps" ariaLabel="Map layout" pref={mapsLayout} choices={LAYOUT_CHOICES} />;
 }
 
 export function DoorGapToggle() {
   return <PrefToggle label="Door gaps" ariaLabel="Door gap width" pref={doorGap} choices={GAP_CHOICES} />;
-}
-
-export function RoomRightClickToggle() {
-  return (
-    <PrefToggle
-      label="Right-click room"
-      ariaLabel="What a right click on a room does"
-      pref={roomRightClick}
-      choices={RIGHT_CLICK_CHOICES}
-    />
-  );
 }

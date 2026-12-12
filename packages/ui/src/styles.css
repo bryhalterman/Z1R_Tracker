@@ -964,7 +964,10 @@
 
 /* ----------------------------------------------------------------- controls */
 
+/* Takes the rest of a page header's row, so Settings can sit at its far end. */
 .z1r-controls {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;

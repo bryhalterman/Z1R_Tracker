@@ -46,7 +46,7 @@ import type { RoomMenu } from './room-grid/RoomMenus.js';
 import { askToConfirm } from './confirm/ask.js';
 import { mountRoomCard } from './room-card/mount.js';
 import { mountRoomGrid } from './room-grid/mount.js';
-import { mountClearButton, mountLevelStrip } from './panel/mount.js';
+import { mountClearButton, mountLevelStrip, mountRightClickFlip } from './panel/mount.js';
 import { el } from './dom.js';
 
 /* ---------------------------------------------------------------- placement */
@@ -208,6 +208,12 @@ export function buildRooms(
   };
 
   title.append(el('span', 'z1r-room-spacer'));
+
+  // What a right click on a room does — a per-browser choice that sits with
+  // the sheet it governs. See `panel/PanelHeading.tsx`.
+  const rightClickHost = el('span');
+  mountRightClickFlip(rightClickHost).render({});
+  title.append(rightClickHost);
 
   const count = el('span', 'z1r-locations-summary z1r-room-count');
   count.title = 'Rooms recorded on this level';
